@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#000000">
+<title>Song library</title>
+<style>
+  :root{ color-scheme:dark; --line:#333; --dim:#999; --dimmer:#777; }
+  html{ forced-color-adjust:none; }
+  *{ box-sizing:border-box; border-radius:0; }
+  [hidden]{ display:none !important; }
+  html,body{ height:100%; margin:0; }
+  body{ background:#000; color:#fff; font:14px/1.45 Consolas,"Cascadia Mono",monospace; display:flex; flex-direction:column; overflow:hidden; }
+  button,input,select{ font:inherit; color:inherit; background:#000; border:1px solid var(--line); padding:4px 9px; }
+  button{ cursor:pointer; white-space:nowrap; }
+  button:hover,select:hover{ border-color:#fff; }
+  :focus-visible{ outline:1px solid #fff; outline-offset:1px; }
+  ::selection{ background:#fff; color:#000; }
+  *{ scrollbar-width:thin; scrollbar-color:#555 #000; }
+
+  header{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 12px; border-bottom:1px solid var(--line); }
+  #search{ flex:1; min-width:140px; }
+  #search::placeholder{ color:var(--dimmer); }
+  nav{ display:flex; flex-wrap:wrap; gap:0 4px; padding:5px 8px; border-bottom:1px solid var(--line); }
+  nav button{ border:0; color:var(--dim); padding:3px 6px; }
+  nav button:hover{ color:#fff; }
+  nav button.on{ color:#fff; }
+  nav button.on::before{ content:"["; } nav button.on::after{ content:"]"; }
+  nav button:not(.on)::before,nav button:not(.on)::after{ content:"\00a0"; }
+
+  main{ flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .pane{ min-height:0; min-width:0; overflow-y:auto; }
+  #detail{ border-left:1px solid var(--line); padding:14px 16px; }
+  .bar{ display:flex; align-items:center; gap:14px; padding:6px 12px; color:var(--dim); position:sticky; top:0; background:#000; border-bottom:1px solid var(--line); z-index:1; }
+  .bar label{ cursor:pointer; margin-left:auto; }
+  .bar input{ accent-color:#fff; vertical-align:-2px; }
+
+  .row{ display:flex; gap:12px; align-items:baseline; width:100%; text-align:left; border:0; padding:5px 12px; }
+  .row:hover{ background:#1a1a1a; }
+  .row:focus-visible{ outline-offset:-1px; }
+  .row .n{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .row .m{ color:var(--dim); flex:none; }
+  .row.sel{ background:#222; }
+  .row.cur .n::before{ content:"> "; }
+  .row.cur{ background:#fff; color:#000; }
+  .row.cur .m{ color:#444; }
+  #detail .row{ margin:0 -12px; width:calc(100% + 24px); }
+  h1{ font-size:20px; margin:0; overflow-wrap:anywhere; }
+  h2{ font-size:14px; font-weight:400; color:var(--dim); margin:18px 0 4px; border-bottom:1px solid var(--line); }
+  .sub{ color:var(--dim); margin:2px 0 10px; overflow-wrap:anywhere; }
+  .empty{ color:var(--dim); padding:20px 12px; max-width:62ch; }
+  .empty p{ margin:0 0 12px; } .empty b{ color:#fff; font-weight:400; }
+  #back{ display:none; margin-bottom:10px; }
+
+  footer{ border-top:1px solid var(--line); padding:8px 12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  #now{ flex:1 1 180px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .seek{ flex:2 1 260px; display:flex; gap:10px; align-items:center; color:var(--dim); }
+  input[type=range]{ -webkit-appearance:none; appearance:none; border:0; padding:0; height:20px; width:100%; background:transparent; cursor:pointer; --p:0%; }
+  input[type=range]::-webkit-slider-runnable-track{ height:4px; background:linear-gradient(to right,#fff var(--p),#444 var(--p)); }
+  input[type=range]::-webkit-slider-thumb{ -webkit-appearance:none; width:8px; height:16px; margin-top:-6px; background:#fff; }
+  #vol{ width:80px; }
+  #status{ padding:3px 12px; color:var(--dim); border-top:1px solid var(--line); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  dialog{ background:#000; color:#fff; border:1px solid #fff; width:min(560px,calc(100vw - 24px)); padding:16px; }
+  dialog::backdrop{ background:rgba(0,0,0,.7); }
+  dialog .f{ display:flex; gap:10px; align-items:center; margin:6px 0; }
+  dialog .f span{ flex:1; min-width:0; overflow-wrap:anywhere; }
+  dialog label{ display:block; color:var(--dim); margin:16px 0 4px; }
+  dialog input{ width:100%; }
+  dialog .acts{ display:flex; gap:8px; margin-top:16px; justify-content:flex-end; }
+
+  @media (max-width:760px){
+    main{ grid-template-columns:minmax(0,1fr); }
+    #detail{ display:none; border-left:0; }
+    body.show-detail #detail{ display:block; }
+    body.show-detail #list{ display:none; }
+    #back{ display:inline-block; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <input id="search" type="text" placeholder="search songs   (press /)" aria-label="Search songs" autocomplete="off" spellcheck="false">
+  <select id="sort" aria-label="Sort by">
+    <option value="new">newest first</option>
+    <option value="old">oldest first</option>
+    <option value="name">name a-z</option>
+  </select>
+  <button id="folders">folders</button>
+</header>
+<nav id="tabs"></nav>
+<main>
+  <section class="pane" id="list"></section>
+  <section class="pane" id="detail"></section>
+</main>
+<footer>
+  <button id="prev" title="Previous (P)">prev</button>
+  <button id="play" title="Play or pause (space)">play</button>
+  <button id="next" title="Next (N)">next</button>
+  <div id="now">nothing playing</div>
+  <div class="seek"><span id="t0">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"><span id="t1">0:00</span></div>
+  <input id="vol" type="range" min="0" max="100" value="100" aria-label="Volume" title="Volume">
+</footer>
+<div id="status" role="status"></div>
+<dialog id="dlg">
+  <h1>folders</h1>
+  <p class="sub">The library only reads these folders. It never changes, moves or copies anything in them.</p>
+  <div id="roots"></div>
+  <button id="add">add a folder</button>
+  <label for="skip">Folders to skip, by exact name, separated by commas</label>
+  <input id="skip" type="text" spellcheck="false">
+  <div class="acts"><button id="reset">default skip list</button><button id="close">done</button></div>
+</dialog>
+
+<script id="sorter">
+/* ---------- Working out song, type and revision from a file name ----------
+   Reads names such as  song_mix_rev6.mp3  song_instr_rev1.mp3  song_draft.mp3  song.mp3  */
+var TYPES = [['mix','mixes'],['instr','instrumentals'],['draft','drafts'],['test','tests'],['vocal','vocals'],['other','other']];
+var AUDIO = /\.(mp3|wav|flac|ogg|opus|m4a|aac|aiff?)$/i;
+
+// Words that name a type on their own. Kept strict, so that song names such as "latest" are left alone.
+var STRICT = [
+  ['draft', /^(draft|temp)\d*$/],
+  ['instr', /^(instr?|instrumental)\d*$/],
+  ['mix',   /^(mix|mixdown|master)\d*$/],
+  ['test',  /^((vocal|low|mix)?test|test(ing|low|vocals?))\d*$/],
+  ['vocal', /^(vocals?|vox|acapellas?)\d*$/],
+  ['other', /^(stems?|raw|processed)\d*$/]
+];
+// Looser matches, used only on what is left after a known song name.
+var LOOSE = [
+  ['draft', /draft/], ['instr', /^instr/], ['mix', /^(mix|master)/], ['test', /^test|test\d*$/],
+  ['vocal', /vocal|^vox|acapella/]
+];
+var NUMBERISH = /^(\d+(\.\d+)?|\d+bpm|[a-g](b|#|flat|sharp)?(maj|min|major|minor|m))$/;
+var REV = /^(?:rev|v)(\d+)(.*)$/;
+
+function words(s){ return s.split(/[\s_\-]+/).filter(Boolean); }
+function typeOf(ws, rules){
+  for(var i=0;i<rules.length;i++) for(var j=0;j<ws.length;j++) if(rules[i][1].test(ws[j])) return rules[i][0];
+  return null;
+}
+function norm(s){ return words(s.toLowerCase()).join('_').replace(/[^\p{L}\p{N}_#]+$/u,''); }
+
+// A Reaper project or folder name counts as a song name unless it says "test", ends in a tempo, and so on.
+function songNameFrom(name){
+  var ws=words(name.toLowerCase());
+  if(!ws.length) return null;
+  for(var i=1;i<ws.length;i++) if(typeOf([ws[i]],STRICT) || REV.test(ws[i]) || /^old$/.test(ws[i])) return null;
+  if(ws.length>1 && /^\d{2,3}$/.test(ws[ws.length-1])) return null;
+  return norm(name);
+}
+
+// fileName -> {song, type, rev, note}. `known` holds song names from the project files and folders around it.
+function parseName(fileName, known){
+  var ext=(fileName.match(/\.([^.]+)$/)||['',''])[1].toLowerCase();
+  var base=fileName.replace(/\.[^.]+$/,'');
+  var paren=[]; // "song(totally)" and "song (1)" are notes on the song
+  var clean=base.replace(/\s*\(([^)]*)\)/g,function(_,p){ paren.push(p); return ''; }) || base;
+  var ws=words(clean), low=ws.map(function(w){ return w.toLowerCase(); });
+  if(!ws.length){ ws=[base]; low=[base.toLowerCase()]; }
+
+  // acapella collections: acapellasfor..._song_120_gmin
+  if(ws.length>1 && /^acapella/.test(low[0])){
+    var end=ws.length; while(end>2 && NUMBERISH.test(low[end-1])) end--;
+    return { song:ws.slice(1,end).join('_'), type:'vocal', rev:null, note:['acapella'].concat(ws.slice(end)).join(' ') };
+  }
+  var cut=0, isKnown=false;
+  var trimmed=low.map(function(w,i){ return i===low.length-1 ? (w.replace(/[^\p{L}\p{N}#]+$/u,'')||w) : w; });
+  for(var i=ws.length;i>0 && !cut;i--) if(known.has(trimmed.slice(0,i).join('_'))){ cut=i; isKnown=true; }
+  if(!cut){
+    for(i=1;i<ws.length && !cut;i++) if(typeOf([low[i]],STRICT) || REV.test(low[i])) cut=i;
+    if(!cut) cut=ws.length;
+  }
+  var rest=low.slice(cut), rev=null, note=[], named=null;
+  rest.forEach(function(w){
+    var m=REV.exec(w);
+    if(m && rev===null){ rev=+m[1]; if(m[2]) note.push(m[2]); return; }
+    var t=typeOf([w],STRICT);
+    if(t && t!=='test' && t!=='vocal' && /^[a-z]+$/.test(w) && t!=='other' && !named){ named=t; return; }
+    note.push(w);
+  });
+  var type=typeOf(rest,STRICT.slice(0,4)) || (isKnown && typeOf(rest,LOOSE)) || typeOf(rest,STRICT);
+  if(!type){
+    var plain=rest.every(function(w){ return NUMBERISH.test(w) || REV.test(w); });
+    // no type in the name: a draft, unless it is a loose wav or has an unknown word after the song name
+    type = !plain ? 'other' : (isKnown || (ext!=='wav' && ext!=='aif' && ext!=='aiff')) ? 'draft' : 'other';
+    if(/^\w*sample$/.test(low[0]) && !isKnown) type='other';
+  }
+  if(named && named!==type) note.unshift(named);
+  var song=ws.slice(0,cut).join('_');
+  return { song:isKnown||cut===ws.length ? song.replace(/[^\p{L}\p{N}#]+$/u,'')||song : song, type:type, rev:rev, note:note.concat(paren).join(' ') };
+}
+
+function yearOf(parts){
+  for(var i=0;i<parts.length;i++){ var m=/(?:^|\D)((?:19|20)\d\d(?:\s*-\s*(?:19|20)\d\d)?)(?!\d)/.exec(parts[i]); if(m) return m[1]; }
+  return null;
+}
+
+// files: [{root, dirs:[...], name, size, time, handle, known:Set}] -> songs
+function buildSongs(files){
+  var map=new Map();
+  files.forEach(function(f){
+    var p=parseName(f.name,f.known), scope=yearOf([f.root].concat(f.dirs)) || f.root;
+    var id=scope+'/'+norm(p.song), s=map.get(id);
+    if(!s) map.set(id, s={ id:id, name:p.song, scope:scope, versions:[] });
+    if(s.versions.some(function(v){ return v.name===f.name && v.size===f.size; })) return; // same file kept in two places
+    s.versions.push({ id:f.rootId+':'+f.dirs.concat(f.name).join('/'), song:s, name:f.name, size:f.size, time:f.time, handle:f.handle,
+      path:[f.root].concat(f.dirs).join('\\'), ext:(f.name.match(/\.([^.]+)$/)||['',''])[1].toLowerCase(), type:p.type, rev:p.rev, note:p.note });
+  });
+  map.forEach(function(s){
+    s.versions.sort(newestFirst);
+    s.time=Math.max.apply(null,s.versions.map(function(v){ return v.time; }));
+  });
+  return Array.from(map.values());
+}
+// Highest revision first, then latest date. An mp3 goes before a wav of the same revision.
+function newestFirst(a,b){
+  if(a.rev!==null && b.rev!==null && a.rev!==b.rev) return b.rev-a.rev;
+  if((a.rev===null)!==(b.rev===null)) return a.rev===null?1:-1;
+  if(a.rev!==null && !a.note!==!b.note) return a.note?1:-1;
+  if(a.rev!==null && a.ext!==b.ext) return a.ext==='mp3'?-1:b.ext==='mp3'?1:0;
+  return b.time-a.time || a.name.localeCompare(b.name);
+}
+function latestOf(song,type){ return song.versions.filter(function(v){ return v.type===type; })[0]; }
+function bestOf(song){ for(var i=0;i<TYPES.length;i++){ var v=latestOf(song,TYPES[i][0]); if(v) return v; } }
+</script>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){ return document.getElementById(id); };
+var DEFAULT_SKIP='media, backups, backup, peaks, audio files, a_audio_files';
+var store={ get:function(k,d){ try{ var v=localStorage.getItem('songlib.'+k); return v===null?d:v; }catch(e){ return d; } },
+            set:function(k,v){ try{ localStorage.setItem('songlib.'+k,v); }catch(e){} } };
+var roots=[];       // {id, name, handle, state:'ok'|'ask'|'error', files:[]}
+var songs=[], tab=store.get('tab','songs'), allRevs=store.get('all','0')==='1', selId=null;
+var queue=[], cur=null, signature='', scanning=false, scanAgain=false, lastScan=null, rows=[];
+
+function el(tag,cls,text){ var n=document.createElement(tag); if(cls) n.className=cls; if(text!=null) n.textContent=text; return n; }
+function date(t){ var d=new Date(t); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function clock(s){ if(!isFinite(s)) return '0:00'; s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function say(t){ $('status').textContent=t; }
+function label(v){
+  var single=TYPES.filter(function(t){ return t[0]===v.type; })[0][0];
+  return [v.type==='other'?'':single, v.rev!==null?'rev'+v.rev:'', v.note].filter(Boolean).join(' ') || v.name;
+}
+
+/* ---------- Remembered folders (the browser keeps a read-only link, not the files) ---------- */
+function db(mode,fn){ return new Promise(function(res,rej){
+  var r=indexedDB.open('song-library',1);
+  r.onupgradeneeded=function(){ r.result.createObjectStore('roots',{keyPath:'id'}); };
+  r.onerror=function(){ rej(r.error); };
+  r.onsuccess=function(){ var d=r.result, tx=d.transaction('roots',mode), q=fn(tx.objectStore('roots'));
+    tx.oncomplete=function(){ d.close(); res(q&&q.result); }; tx.onerror=tx.onabort=function(){ d.close(); rej(tx.error); }; };
+}); }
+async function addFolder(){
+  if(!window.showDirectoryPicker) return;
+  var h;
+  try{ h=await showDirectoryPicker({ id:'songs', mode:'read' }); }
+  catch(e){ if(e.name!=='AbortError') say('Could not open that folder: '+e.message); return; }
+  for(var i=0;i<roots.length;i++) if(await roots[i].handle.isSameEntry(h)){ say(h.name+' is already in the library'); return; }
+  var r={ id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), name:h.name, handle:h };
+  try{ await db('readwrite',function(s){ s.put(r); }); }
+  catch(e){ say('The browser could not remember this folder, so you will have to add it again next time.'); }
+  roots.push(Object.assign({ state:'ok', files:[] },r));
+  drawRoots(); scan();
+}
+async function removeFolder(r){
+  roots=roots.filter(function(x){ return x!==r; });
+  await db('readwrite',function(s){ s.delete(r.id); });
+  rebuild(); drawRoots();
+}
+async function reconnect(){
+  for(var i=0;i<roots.length;i++) if(roots[i].state==='ask'){
+    try{ if(await roots[i].handle.requestPermission({mode:'read'})==='granted') roots[i].state='ok'; }catch(e){}
+  }
+  drawRoots(); draw(); scan();
+}
+
+/* ---------- Scan ---------- */
+function skipSet(){ return new Set(store.get('skip',DEFAULT_SKIP).split(',').map(function(s){ return s.trim().toLowerCase(); }).filter(Boolean)); }
+async function walk(root,dir,dirs,skip,out){
+  var sub=[], audio=[], known=new Set();
+  dirs.forEach(function(d){ var n=songNameFrom(d); if(n) known.add(n); });
+  for await (var e of dir.values()){
+    if(e.kind==='directory'){ if(!skip.has(e.name.toLowerCase())) sub.push(e); }
+    else if(/\.rpp$/i.test(e.name)){ var b=e.name.replace(/\.rpp$/i,''); if(!AUDIO.test(b)){ var n=songNameFrom(b); if(n) known.add(n); } }
+    else if(AUDIO.test(e.name)) audio.push(e);
+  }
+  await Promise.all(audio.map(async function(h){
+    var f; try{ f=await h.getFile(); }catch(e){ return; } // moved or being written right now: the next scan picks it up
+    if(!f.size) return;
+    out.push({ root:root.name, rootId:root.id, dirs:dirs, name:h.name, size:f.size, time:f.lastModified, handle:h, known:known });
+  }));
+  for(var i=0;i<sub.length;i++) await walk(root,sub[i],dirs.concat(sub[i].name),skip,out);
+}
+async function scan(){
+  if(scanning){ scanAgain=true; return; }
+  scanning=true;
+  do{
+    scanAgain=false;
+    var skip=skipSet(), list=roots.slice();
+    if(!songs.length && list.length) say('reading folders...');
+    for(var i=0;i<list.length;i++){
+      var r=list[i];
+      try{
+        if(await r.handle.queryPermission({mode:'read'})!=='granted'){ r.state='ask'; continue; }
+        var out=[]; await walk(r,r.handle,[],skip,out);
+        out.sort(function(a,b){ return a.dirs.join('/').localeCompare(b.dirs.join('/')) || a.name.localeCompare(b.name); });
+        r.files=out; r.state='ok';
+      }catch(e){ r.state='error'; } // keep what was found before
+    }
+    lastScan=new Date();
+  }while(scanAgain);
+  scanning=false;
+  rebuild();
+  if($('dlg').open) drawRoots();
+}
+function rebuild(){
+  var files=[].concat.apply([],roots.map(function(r){ return r.files; }));
+  var sig=roots.map(function(r){ return r.id+r.state; }).join()+'|'+files.map(function(f){ return f.rootId+f.dirs.join('/')+'/'+f.name+f.size+f.time+Array.from(f.known).sort(); }).join('|');
+  if(sig!==signature){ signature=sig; songs=buildSongs(files); remap(); draw(); }
+  status();
+}
+// After a rescan, point the playing song and its queue at the fresh entries
+function remap(){
+  var byId=new Map(); songs.forEach(function(s){ s.versions.forEach(function(v){ byId.set(v.id,v); }); });
+  queue=queue.map(function(v){ return byId.get(v.id)||(v===cur?v:null); }).filter(Boolean);
+  if(cur) cur=byId.get(cur.id)||cur;
+}
+function status(){
+  var n=songs.reduce(function(a,s){ return a+s.versions.length; },0);
+  var bad=roots.filter(function(r){ return r.state==='error'; }).map(function(r){ return r.name; });
+  say(!roots.length?'':songs.length+' songs, '+n+' files'+(lastScan?', checked '+lastScan.toTimeString().slice(0,5):'')+(bad.length?'. Cannot read: '+bad.join(', '):''));
+}
+
+/* ---------- Views ---------- */
+function drawTabs(){
+  var box=$('tabs'); box.textContent='';
+  [['songs','songs',songs.length]].concat(TYPES.map(function(t){
+    return [t[0],t[1],songs.filter(function(s){ return latestOf(s,t[0]); }).length];
+  })).forEach(function(t){
+    var b=el('button',t[0]===tab?'on':'',t[1]+' '+t[2]);
+    b.setAttribute('aria-pressed',t[0]===tab);
+    b.onclick=function(){ tab=t[0]; store.set('tab',tab); document.body.classList.remove('show-detail'); $('list').scrollTop=0; draw(); };
+    box.append(b);
+  });
+}
+function matches(s,terms){
+  var hay=(s.name+' '+s.scope+' '+s.versions.map(function(v){ return v.name+' '+v.path; }).join(' ')).toLowerCase();
+  return terms.every(function(t){ return hay.indexOf(t)>=0; });
+}
+function sorter(){
+  var k=$('sort').value, byName=function(a,b){ return a.name.localeCompare(b.name,undefined,{numeric:true}); };
+  return k==='name'?byName:function(a,b){ return (k==='new'?b.time-a.time:a.time-b.time)||byName(a,b); };
+}
+function row(name,meta,cls){
+  var b=el('button','row'+(cls||'')); b.append(el('span','n',name));
+  meta.forEach(function(m){ if(m) b.append(el('span','m',m)); });
+  return b;
+}
+function drawList(){
+  var box=$('list'), top=box.scrollTop; box.textContent=''; rows=[];
+  if(!window.showDirectoryPicker){ box.append(help()); return; }
+  if(!roots.length){
+    var w=el('div','empty');
+    w.append(el('p','','Pick the folder that holds your songs, for example one year. The library reads the names, sorts them, and leaves the files where they are.'));
+    var a=el('button','','add a folder'); a.onclick=addFolder; w.append(a); box.append(w); return;
+  }
+  var ask=roots.filter(function(r){ return r.state==='ask'; });
+  if(ask.length){
+    var q=el('div','empty');
+    q.append(el('p','','The browser needs your OK to read '+ask.map(function(r){ return r.name; }).join(', ')+' again. Choose to allow it on every visit and it stops asking.'));
+    var c=el('button','','open my folders'); c.onclick=reconnect; q.append(c); box.append(q);
+    if(!songs.length) return;
+  }
+  var terms=$('search').value.toLowerCase().split(/\s+/).filter(Boolean);
+  var hits=songs.filter(function(s){ return matches(s,terms); });
+  var many=new Set(songs.map(function(s){ return s.scope; })).size>1;
+  var bar=el('div','bar'), frag=document.createDocumentFragment();
+  if(tab==='songs'){
+    hits.sort(sorter()).forEach(function(s){
+      var kinds=TYPES.filter(function(t){ return latestOf(s,t[0]); }).map(function(t){ return t[0]; }).join(' ');
+      var b=row(s.name,[kinds,many?s.scope:'',date(s.time)],(s.id===selId?' sel':'')+(cur&&cur.song===s?' cur':''));
+      b.onclick=function(){ select(s.id,true); };
+      b.ondblclick=function(){ playSong(s); };
+      frag.append(b);
+    });
+    bar.append(el('span','',hits.length+(hits.length===1?' song':' songs')));
+  }else{
+    hits.forEach(function(s){
+      var vs=s.versions.filter(function(v){ return v.type===tab; });
+      rows=rows.concat(allRevs?vs:vs.slice(0,1));
+    });
+    var by=sorter();
+    rows.sort(function(a,b){ return a.song===b.song && $('sort').value==='name' ? newestFirst(a,b) : by({name:a.song.name,time:a.time},{name:b.song.name,time:b.time}); });
+    var list=rows;
+    rows.forEach(function(v){
+      var b=row(v.song.name,[[v.rev!==null?'rev'+v.rev:'',v.note].filter(Boolean).join(' '),v.ext!=='mp3'?v.ext:'',many?v.song.scope:'',date(v.time)],cur===v?' cur':v.song.id===selId?' sel':'');
+      b.title=v.path+'\\'+v.name;
+      b.onclick=function(){ select(v.song.id,false); start(v,list); };
+      frag.append(b);
+    });
+    bar.append(el('span','',rows.length+(rows.length===1?' file':' files')));
+    var l=el('label'), i=el('input'); i.type='checkbox'; i.checked=allRevs;
+    i.onchange=function(){ allRevs=i.checked; store.set('all',allRevs?'1':'0'); draw(); };
+    l.append(i,' show every version'); bar.append(l);
+  }
+  box.append(bar,frag);
+  if(!hits.length || (tab!=='songs' && !rows.length)) box.append(el('div','empty',!songs.length&&scanning?'Reading folders...':terms.length?'Nothing matches that search.':'Nothing here yet.'));
+  box.scrollTop=top;
+}
+function help(){
+  var w=el('div','empty');
+  w.append(el('p','','This browser does not let a page read a folder, so the library cannot start here.'));
+  w.append(el('p','','Open it in Chrome or Edge. In Brave, go to brave://flags/#file-system-access-api, set it to Enabled, and restart Brave.'));
+  return w;
+}
+function drawDetail(){
+  var box=$('detail'), top=box.scrollTop; box.textContent='';
+  var s=songs.filter(function(x){ return x.id===selId; })[0];
+  if(!s){ if(songs.length) box.append(el('div','empty','Click a song to see every mix, instrumental and draft of it.')); return; }
+  var back=el('button','','< back'); back.id='back'; back.onclick=function(){ document.body.classList.remove('show-detail'); }; box.append(back);
+  box.append(el('h1','',s.name));
+  box.append(el('div','sub',Array.from(new Set(s.versions.map(function(v){ return v.path; }))).join('   ')));
+  var p=el('button','','play latest'); p.onclick=function(){ playSong(s); }; box.append(p);
+  var order=flat(s);
+  TYPES.forEach(function(t){
+    var vs=order.filter(function(v){ return v.type===t[0]; }); if(!vs.length) return;
+    box.append(el('h2','',t[1]));
+    vs.forEach(function(v){
+      var b=row(label(v),[v.ext,date(v.time)],cur===v?' cur':'');
+      b.title=v.path+'\\'+v.name; b.onclick=function(){ start(v,order); }; box.append(b);
+    });
+  });
+  box.scrollTop=top;
+}
+function flat(s){ return [].concat.apply([],TYPES.map(function(t){ return s.versions.filter(function(v){ return v.type===t[0]; }); })); }
+function select(id,open){ selId=id; if(open) document.body.classList.add('show-detail'); drawList(); drawDetail(); $('detail').scrollTop=0; }
+function draw(){ drawTabs(); drawList(); drawDetail(); }
+function drawRoots(){
+  var box=$('roots'); box.textContent='';
+  roots.forEach(function(r){
+    var f=el('div','f'); f.append(el('span','',r.name+(r.state==='ask'?'  (needs your OK)':r.state==='error'?'  (cannot be read now)':'  '+r.files.length+' files')));
+    var x=el('button','','remove from library'); x.onclick=function(){ removeFolder(r); }; f.append(x); box.append(f);
+  });
+  if(!roots.length) box.append(el('p','sub','No folders yet.'));
+}
+
+/* ---------- Player ---------- */
+var audio=new Audio(), url=null, token=0, seeking=false;
+function playSong(s){ var v=bestOf(s); if(v) start(v,flat(s)); }
+async function start(v,list){
+  var my=++token; cur=v; queue=list.slice();
+  audio.pause(); drawList(); drawDetail(); showNow();
+  var f;
+  try{ f=await v.handle.getFile(); }
+  catch(e){ if(my===token){ say('Cannot open '+v.name+'. It may have been moved or renamed.'); scan(); } return; }
+  if(my!==token) return;
+  if(url) URL.revokeObjectURL(url);
+  audio.src=url=URL.createObjectURL(f);
+  try{ await audio.play(); }catch(e){ if(my===token && e.name!=='AbortError') say('Cannot play '+v.name+' ('+v.ext+' may not be supported by this browser)'); }
+}
+function step(d){ var i=queue.indexOf(cur)+d; if(i>=0 && i<queue.length) start(queue[i],queue); }
+function toggle(){
+  if(!cur){ var s=songs.filter(function(x){ return x.id===selId; })[0]; if(rows.length) start(rows[0],rows); else if(s) playSong(s); return; }
+  if(audio.paused) audio.play().catch(function(){}); else audio.pause();
+}
+function showNow(){
+  $('now').textContent=cur?cur.song.name+'  '+label(cur):'nothing playing'; $('now').title=cur?cur.path+'\\'+cur.name:'';
+  document.title=cur?cur.song.name+' '+label(cur):'Song library';
+  if(cur && 'mediaSession' in navigator) navigator.mediaSession.metadata=new MediaMetadata({ title:cur.song.name, artist:label(cur), album:cur.song.scope });
+}
+function fill(r){ r.style.setProperty('--p',(r.value-r.min)/(r.max-r.min)*100+'%'); }
+function tick(){
+  if(!seeking){ $('seek').value=audio.duration>0?audio.currentTime/audio.duration*1000:0; $('t0').textContent=clock(audio.currentTime); }
+  $('t1').textContent=clock(audio.duration); fill($('seek'));
+}
+['timeupdate','durationchange','emptied','seeked'].forEach(function(e){ audio.addEventListener(e,tick); });
+audio.addEventListener('play',function(){ $('play').textContent='pause'; });
+audio.addEventListener('pause',function(){ $('play').textContent='play'; });
+audio.addEventListener('ended',function(){ step(1); });
+$('seek').oninput=function(){ seeking=true; if(audio.duration>0) $('t0').textContent=clock(this.value/1000*audio.duration); fill(this); };
+$('seek').onchange=function(){ seeking=false; if(audio.duration>0) audio.currentTime=this.value/1000*audio.duration; };
+$('vol').oninput=function(){ audio.volume=this.value/100; store.set('vol',this.value); fill(this); };
+$('play').onclick=toggle; $('prev').onclick=function(){ if(audio.currentTime>3) audio.currentTime=0; else step(-1); }; $('next').onclick=function(){ step(1); };
+if('mediaSession' in navigator){
+  var ms=navigator.mediaSession;
+  ms.setActionHandler('play',toggle); ms.setActionHandler('pause',toggle);
+  ms.setActionHandler('previoustrack',function(){ $('prev').click(); }); ms.setActionHandler('nexttrack',function(){ step(1); });
+}
+
+/* ---------- Controls ---------- */
+$('search').oninput=function(){ $('list').scrollTop=0; document.body.classList.remove('show-detail'); drawList(); };
+$('sort').value=store.get('sort','new'); $('sort').onchange=function(){ store.set('sort',this.value); drawList(); };
+$('folders').onclick=function(){ $('skip').value=store.get('skip',DEFAULT_SKIP); drawRoots(); $('dlg').showModal(); };
+$('add').onclick=addFolder;
+$('skip').onchange=function(){ store.set('skip',this.value); scan(); };
+$('reset').onclick=function(){ $('skip').value=DEFAULT_SKIP; store.set('skip',DEFAULT_SKIP); scan(); };
+$('close').onclick=function(){ $('dlg').close(); };
+document.addEventListener('keydown',function(e){
+  if($('dlg').open || e.ctrlKey || e.altKey || e.metaKey) return;
+  if(e.target===$('search')){ if(e.key==='Escape'){ e.target.value=''; e.target.oninput(); e.target.blur(); } return; }
+  if(e.key==='/'){ e.preventDefault(); $('search').focus(); }
+  else if(e.key===' '){ e.preventDefault(); toggle(); }
+  else if(e.key==='n') step(1);
+  else if(e.key==='p') $('prev').click();
+  else if((e.key==='ArrowLeft'||e.key==='ArrowRight') && e.target.type!=='range' && e.target.tagName!=='SELECT' && audio.duration>0)
+    audio.currentTime=Math.max(0,Math.min(audio.duration,audio.currentTime+(e.key==='ArrowLeft'?-5:5)));
+});
+// a focused button would also react to the space bar on release
+document.addEventListener('keyup',function(e){ if(e.key===' ' && e.target.tagName==='BUTTON' && !$('dlg').open) e.preventDefault(); });
+
+/* ---------- Stay up to date: look again when the window comes back, and every 30 seconds while it is visible ---------- */
+window.addEventListener('focus',function(){ if(roots.length) scan(); });
+setInterval(function(){ if(!document.hidden && roots.length) scan(); },30000);
+
+(async function(){
+  $('vol').value=store.get('vol','100'); audio.volume=$('vol').value/100; fill($('vol')); fill($('seek'));
+  try{ roots=(await db('readonly',function(s){ return s.getAll(); })).map(function(r){ return Object.assign({ state:'ok', files:[] },r); }); }
+  catch(e){ say('This browser is not letting the page remember your folders.'); }
+  draw(); if(roots.length) scan();
+})();
+if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(function(){});
+})();
+</script>
+</body>
+</html>
