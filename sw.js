@@ -2,7 +2,7 @@
    Not needed when you open the file straight from your disk. Your music lives in the browser's
    IndexedDB, never in this cache. */
 const CACHE = 'adfree-music-v1';
-const FILES = ['./', './music-player.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const FILES = ['./', './music-player.html', './manifest.webmanifest', './song-library.html', './song-library.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => c.add(f).catch(() => {})))).then(() => self.skipWaiting()));
 });

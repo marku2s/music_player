@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#000000">
 <title>Song library</title>
+<link rel="manifest" href="song-library.webmanifest">
+<link rel="icon" href="icon-192.png">
 <style>
-  :root{ color-scheme:dark; --line:#333; --dim:#999; --dimmer:#777; }
+  :root{ color-scheme:dark; --line:#fff; --dim:#999; --dimmer:#777; }
   html{ forced-color-adjust:none; }
   *{ box-sizing:border-box; border-radius:0; }
   [hidden]{ display:none !important; }
@@ -14,7 +16,7 @@
   body{ background:#000; color:#fff; font:14px/1.45 Consolas,"Cascadia Mono",monospace; display:flex; flex-direction:column; overflow:hidden; }
   button,input,select{ font:inherit; color:inherit; background:#000; border:1px solid var(--line); padding:4px 9px; }
   button{ cursor:pointer; white-space:nowrap; }
-  button:hover,select:hover{ border-color:#fff; }
+  button:hover{ background:#fff; color:#000; }
   :focus-visible{ outline:1px solid #fff; outline-offset:1px; }
   ::selection{ background:#fff; color:#000; }
   *{ scrollbar-width:thin; scrollbar-color:#555 #000; }
@@ -24,7 +26,7 @@
   #search::placeholder{ color:var(--dimmer); }
   nav{ display:flex; flex-wrap:wrap; gap:0 4px; padding:5px 8px; border-bottom:1px solid var(--line); }
   nav button{ border:0; color:var(--dim); padding:3px 6px; }
-  nav button:hover{ color:#fff; }
+  nav button:hover{ color:#fff; background:#000; }
   nav button.on{ color:#fff; }
   nav button.on::before{ content:"["; } nav button.on::after{ content:"]"; }
   nav button:not(.on)::before,nav button:not(.on)::after{ content:"\00a0"; }
@@ -34,17 +36,17 @@
   #detail{ border-left:1px solid var(--line); padding:14px 16px; }
   .bar{ display:flex; align-items:center; gap:14px; padding:6px 12px; color:var(--dim); position:sticky; top:0; background:#000; border-bottom:1px solid var(--line); z-index:1; }
   .bar label{ cursor:pointer; margin-left:auto; }
-  .bar input{ accent-color:#fff; vertical-align:-2px; }
+  .bar input{ appearance:none; width:12px; height:12px; padding:0; vertical-align:-1px; cursor:pointer; }
+  .bar input:checked{ background:#fff; box-shadow:inset 0 0 0 2px #000; }
 
   .row{ display:flex; gap:12px; align-items:baseline; width:100%; text-align:left; border:0; padding:5px 12px; }
-  .row:hover{ background:#1a1a1a; }
+  .row:hover{ background:#1a1a1a; color:#fff; }
   .row:focus-visible{ outline-offset:-1px; }
   .row .n{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
   .row .m{ color:var(--dim); flex:none; }
   .row.sel{ background:#222; }
-  .row.cur .n::before{ content:"> "; }
-  .row.cur{ background:#fff; color:#000; }
-  .row.cur .m{ color:#444; }
+  .row.cur{ font-weight:700; background:#222; }
+  .row.cur .n::before{ content:"["; } .row.cur .n::after{ content:"]"; }
   #detail .row{ margin:0 -12px; width:calc(100% + 24px); }
   h1{ font-size:20px; margin:0; overflow-wrap:anywhere; }
   h2{ font-size:14px; font-weight:400; color:var(--dim); margin:18px 0 4px; border-bottom:1px solid var(--line); }
@@ -178,7 +180,7 @@ function parseName(fileName, known){
     var m=REV.exec(w);
     if(m && rev===null){ rev=+m[1]; if(m[2]) note.push(m[2]); return; }
     var t=typeOf([w],STRICT);
-    if(t && t!=='test' && t!=='vocal' && /^[a-z]+$/.test(w) && t!=='other' && !named){ named=t; return; }
+    if(t && t!=='test' && t!=='vocal' && /^[a-z]+$/.test(w) && t!=='other' && !named){ named=t; if(w!=='temp') return; }
     note.push(w);
   });
   var type=typeOf(rest,STRICT.slice(0,4)) || (isKnown && typeOf(rest,LOOSE)) || typeOf(rest,STRICT);
@@ -189,7 +191,9 @@ function parseName(fileName, known){
     if(/^\w*sample$/.test(low[0]) && !isKnown) type='other';
   }
   if(named && named!==type) note.unshift(named);
-  var song=ws.slice(0,cut).join('_');
+  // the song name as it is written in the file name, spaces and dashes included
+  var at=/[^\s_\-]+/g, stop=clean.length; for(i=0;i<cut;i++) if(at.exec(clean)) stop=at.lastIndex;
+  var song=clean.slice(0,stop).replace(/^[\s_\-]+/,'')||base;
   return { song:isKnown||cut===ws.length ? song.replace(/[^\p{L}\p{N}#]+$/u,'')||song : song, type:type, rev:rev, note:note.concat(paren).join(' ') };
 }
 
@@ -244,7 +248,8 @@ function clock(s){ if(!isFinite(s)) return '0:00'; s=Math.floor(s); return Math.
 function say(t){ $('status').textContent=t; }
 function label(v){
   var single=TYPES.filter(function(t){ return t[0]===v.type; })[0][0];
-  return [v.type==='other'?'':single, v.rev!==null?'rev'+v.rev:'', v.note].filter(Boolean).join(' ') || v.name;
+  // "vocaltest" already says test, so it is not written twice
+  return [v.type==='other'||v.note.indexOf(single)>=0?'':single, v.rev!==null?'rev'+v.rev:'', v.note].filter(Boolean).join(' ') || v.name;
 }
 
 /* ---------- Remembered folders (the browser keeps a read-only link, not the files) ---------- */
